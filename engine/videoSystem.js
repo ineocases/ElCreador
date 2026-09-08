@@ -408,33 +408,31 @@ function resultadoVideoManual(titulo, enfoquePrincipal, enfoqueSecundario, conte
     const edicion = Number(a.edicion) || 0;
     const fama = Number(a.fama) || 0;
 
-    // Entre el año 1 y 2 existe un primer gran momento guionado:
-    // no ocurre siempre en el mismo trimestre, pero evita carreras estancadas.
-    const carreraAño = Number(p.carreraAño || 1);
-    const primerViralPendiente = carreraAño <= 2 && !p.primerViralForzado;
-    const puedeForzarPrimerViral = primerViralPendiente && (Number(p.stats?.videosPublicados) || 0) >= 3;
-
+    // Viralidad 100% emergente: nunca se fuerza un viral por año o cantidad de videos.
+    // Una cuenta de 50 subs puede explotar en su primera temporada, pero también
+    // puede tardar años. La calidad, el concepto y el algoritmo solo inclinan la suerte.
     let probViral =
-        0.35 +
+        0.32 +
         creatividad * 0.035 +
         algoritmo * 0.025 +
         carisma * 0.012;
 
-    // Un concepto excepcional y bien titulado tiene más posibilidades de
-    // despegar que un video genérico.
-    probViral *= 1 + Math.max(0, tituloImpacto - 1) * 0.75;
-    probViral = clamp(probViral, 0.5, 12);
-    if (puedeForzarPrimerViral) probViral = 100;
+    probViral *= 1 + Math.max(0, tituloImpacto - 1) * 0.85;
+    if (Number(p.suscriptores || 0) < 1000) probViral *= 1.08; // descubrimiento de cuentas chicas
+    probViral = clamp(probViral, 0.35, 11);
 
     const viral = Math.random() * 100 < probViral;
     let nivelViralidad = "normal";
     let multiplicadorViral = 1;
 
     if (viral) {
-        multiplicadorViral = puedeForzarPrimerViral ? randomFloat(10, 20) : random(2, 8);
+        // La mayoría de los virales son x2-x6. Los fenómenos realmente enormes
+        // son raros y pueden aparecer en cualquier año de la carrera.
+        const fenomenoRaro = Math.random() < 0.045;
+        multiplicadorViral = fenomenoRaro ? randomFloat(9, 24) : randomFloat(2, 7.5);
         vistas *= multiplicadorViral;
         nivelViralidad =
-            multiplicadorViral >= 7 ? "fenomeno" :
+            multiplicadorViral >= 9 ? "fenomeno" :
             multiplicadorViral >= 5 ? "mega_viral" :
             "viral";
     }
@@ -443,8 +441,6 @@ function resultadoVideoManual(titulo, enfoquePrincipal, enfoqueSecundario, conte
 
     const nuevosSuscriptores = calcularSubsPorVideo(vistas, p, viral);
     const ingresos = calcularIngresosPorVideo(vistas, p);
-
-    if (viral && Number(p.carreraAño || 1) <= 2 && !p.primerViralForzado) p.primerViralForzado = true;
 
     const famaGanada =
         viral ? random(1, 3) :
@@ -668,6 +664,7 @@ export function procesarPublicacionTrimestre(
     let simFama = 0;
     let simVirales = 0;
     let mejorSimulado = 0;
+    const publicacionesSecundarias = [];
 
     for (let i = 0; i < videosDelResto; i++) {
         const resultado = simularVideoSecundario();
@@ -677,6 +674,12 @@ export function procesarPublicacionTrimestre(
         simFama += resultado.viral ? 1 : 0;
         mejorSimulado = Math.max(mejorSimulado, resultado.vistas);
         if (resultado.viral) simVirales++;
+        publicacionesSecundarias.push({
+            tipo: resultado.viral ? "🔥 Publicación viral" : (i % 4 === 0 ? "⚡ Clip / short" : "🎬 Video"),
+            vistas: resultado.vistas,
+            suscriptores: resultado.suscriptores,
+            viral: resultado.viral
+        });
     }
 
     // Los subs se calculan por video, pero se acumulan sin redondear a cero.
@@ -745,7 +748,11 @@ export function procesarPublicacionTrimestre(
         dinero: Math.round(manualResult.dinero + simDineroFinal),
         fama: manualResult.famaGanada + simFamaEntera,
         virales: (manualResult.viral ? 1 : 0) + simVirales,
-        mejorVideo: Math.max(manualResult.vistas, mejorSimulado)
+        mejorVideo: Math.max(manualResult.vistas, mejorSimulado),
+        publicaciones: [
+            { tipo:"⭐ Destacado", titulo:manualResult.titulo, vistas:manualResult.vistas, suscriptores:manualResult.suscriptores, viral:manualResult.viral },
+            ...publicacionesSecundarias.slice().sort((a,b)=>b.vistas-a.vistas).slice(0,6)
+        ]
     };
 
     p.actividadTrimestre = actividad;
@@ -757,6 +764,13 @@ export function procesarPublicacionTrimestre(
             p.boosts.viewMultiplier = 1;
         }
     }
+
+    // Los canales secundarios corren en paralelo, sin obligar al jugador a
+    // administrar cada publicación. Mantienen la idea de constancia sin sumar micromanagement.
+    const secundarios = typeof gameState.simularCanalesSecundarios === "function"
+        ? gameState.simularCanalesSecundarios()
+        : null;
+    if (secundarios) actividad.canalesSecundarios = secundarios;
 
     p[`historialTrimestre${gameState.time.trimestre}`] = actividad;
 
@@ -774,7 +788,9 @@ export function procesarPublicacionTrimestre(
         simSubs: simSubsFinal,
         simDinero: simDineroFinal,
         simFama: simFamaEntera,
-        virales: actividad.virales
+        virales: actividad.virales,
+        publicaciones: actividad.publicaciones || [],
+        canalesSecundarios: actividad.canalesSecundarios || []
     };
 
     gameState.lastQuarterResult = quarterResult;
@@ -782,6 +798,8 @@ export function procesarPublicacionTrimestre(
     // El mundo avanza al mismo tiempo que el jugador. Los demás creadores
     // publican, ganan seguidores y generan noticias aunque el jugador no los vea.
     simulateWorld(gameState);
+    gameState.actualizarPulsoMundo?.();
+    gameState.carreraHitos?.();
 
     // Generar oportunidades automáticamente: eventos, sponsors y colaboraciones
     // aparecen solos durante el juego cuando se dan las condiciones.

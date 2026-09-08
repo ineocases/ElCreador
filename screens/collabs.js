@@ -118,6 +118,8 @@ export function renderCollabs(el) {
                 <div class="collab-list" id="collabList">
                     ${creators.map(c => {
                         const rel = Number(gameState.player.relationships?.[c.id] || 0);
+                        const rivalry = Number(gameState.player.rivalidades?.[c.id] || c.rivalidad || 0);
+                        const veladaCheck = gameState.puedeRetarVelada?.(c.id) || {ok:false};
                         const ratio = Number(c.seguidores || 0) / Math.max(1, Number(gameState.player.suscriptores || 1));
                         const info = gameState.obtenerInfoCollab(c.id) || { dentroDeAlcance: false, motivo: "No disponible" };
                         const difficulty = !info.dentroDeAlcance ? "Fuera de alcance" : ratio > 5 ? "Ambiciosa" : ratio > 2 ? "Difícil" : ratio > 1 ? "Posible" : "Natural";
@@ -126,10 +128,10 @@ export function renderCollabs(el) {
                             <div class="collab-simple-row ${disabled ? "collab-locked" : ""}" data-name="${String(c.nombre).toLowerCase()}" data-niche="${c.nicho || ""}" data-difficulty="${difficulty}" data-available="${!disabled}">
                                 <div class="collab-person">
                                     <div class="collab-name-line"><strong>${c.nombre}</strong><span class="collab-difficulty">${difficulty}</span></div>
-                                    <span>${nf(c.seguidores)} subs · ${c.nicho || "Variedad"} · Relación ${rel >= 0 ? "+" : ""}${rel}</span>
+                                    <span>${nf(c.seguidores)} subs · ${c.nicho || "Variedad"} · Relación ${rel >= 0 ? "+" : ""}${rel}${rivalry > 0 ? ` · Rivalidad 🔥 ${rivalry}` : ""}</span>
                                     ${disabled ? `<small class="collab-requirement">🔒 ${info.motivo}</small>` : `<small class="collab-requirement">${info.motivo}</small>`}
                                 </div>
-                                <button class="btn ${disabled ? "ghost" : "collab-red"} propose-collab" data-id="${c.id}" ${disabled ? 'disabled title="Todavía no tenés el alcance para esta colaboración"' : ""}>${disabled ? "NO DISPONIBLE" : "PROPONER COLAB"}</button>
+                                <div class="collab-row-actions"><button class="btn ${disabled ? "ghost" : "collab-red"} propose-collab" data-id="${c.id}" ${disabled ? 'disabled title="Todavía no tenés el alcance para esta colaboración"' : ""}>${disabled ? "NO DISPONIBLE" : "PROPONER COLAB"}</button>${rivalry >= 35 ? `<button class="btn ghost challenge-velada" data-id="${c.id}" ${veladaCheck.ok ? "" : `disabled title="${veladaCheck.motivo || "No disponible"}"`}>🥊 RETAR A LA VELADA</button>` : ""}</div>
                             </div>`;
                     }).join("")}
                 </div>
@@ -299,6 +301,13 @@ export function renderCollabs(el) {
         }
     });
 
+
+    container.querySelectorAll(".challenge-velada").forEach(btn => btn.addEventListener("click", () => {
+        const result = gameState.retarVelada(btn.dataset.id);
+        if (!result?.ok) { alert(result?.motivo || "No podés hacer ese reto todavía."); return; }
+        alert(result.acepta ? `${result.creator.nombre} aceptó el reto. Revisá la sección Velada.` : `${result.creator.nombre} rechazó el reto. La rivalidad aumentó.`);
+        renderCollabs(container);
+    }));
     return container;
 }
 

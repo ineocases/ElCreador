@@ -125,6 +125,12 @@ function crearPlayer() {
         nombre: "Creador",
         canal: "Mi Canal",
         niche: "Gaming",
+        // Canales extra: el principal sigue usando los campos históricos de player
+        // para no romper partidas viejas; los secundarios viven acá.
+        canalesSecundarios: [],
+        canalHistorial: [],
+        hitosCarrera: [],
+        mejorPosicionMundial: null,
 
         año: 2026,
         trimestre: 1,
@@ -161,6 +167,7 @@ function crearPlayer() {
         awardsStats: { clips: 0, enojos: 0, reacciones: 0 },
         relationships: {},
         rivalidades: {},
+        historialRelaciones: {},
         groupEventHistory: {},
         colabsPorTrimestre: {},
         pretemporada: null,
@@ -438,6 +445,9 @@ export const gameState = {
     notifications: [],
     creators: crearCreadores(),
     trends: [],
+    worldRanking: [],
+    worldMovers: [],
+    worldPulse: null,
     sponsors: [],
     campaigns: [],
     pendingCampaignOffer: null,
@@ -486,6 +496,9 @@ export const gameState = {
         this.inventory = [];
         this.notifications = [];
         this.trends = [];
+        this.worldRanking = [];
+        this.worldMovers = [];
+        this.worldPulse = null;
         this.sponsors = [];
         this.campaigns = [];
         this.pendingCampaignOffer = null;
@@ -509,6 +522,7 @@ export const gameState = {
         this.lastCollab = null;
 
         this.creators = crearCreadores();
+        this.generarTendencias();
         this.creators.forEach(creator => {
             this.player.relationships[creator.id] = 0;
         });
@@ -557,6 +571,82 @@ export const gameState = {
 
     notificacionesNoLeidas() {
         return this.notifications.filter(n => !n.leida).length;
+    },
+
+    generarTendencias() {
+        const catalogo = {
+            Gaming: ["nuevo lanzamiento", "rankeds", "speedrun", "challenge imposible", "juego gratis"],
+            "Fútbol": ["mercado de pases", "superclásico", "selección argentina", "libertadores", "reacción a goles"],
+            Vlog: ["viajes low cost", "24 horas", "día conmigo", "lugares ocultos", "reto callejero"],
+            Tecnología: ["celulares", "IA", "setup", "apps nuevas", "gadgets baratos"],
+            Cocina: ["recetas virales", "comida callejera", "air fryer", "desafío picante", "receta barata"],
+            Periodismo: ["noticia del día", "debate", "investigación", "última hora", "análisis"],
+            Streaming: ["maratón", "reacción", "juego nuevo", "charla", "clip viral"],
+            IRL: ["reto en la calle", "viaje", "24 horas", "evento", "preguntas"],
+            Comedia: ["sketch", "reacción", "personajes", "parodia", "reto"],
+            Educación: ["explicado fácil", "experimento", "historia", "mitos", "guía"],
+            Documental: ["historia desconocida", "caso real", "investigación", "personaje", "lugar"],
+            Podcast: ["entrevista", "debate", "historia personal", "tema viral", "invitado"],
+            Fitness: ["reto 30 días", "entrenamiento", "transformación", "nutrición", "mitos fitness"]
+        };
+        const nombres = Object.keys(catalogo);
+        const trends = [];
+        const usados = new Set();
+        for (const niche of nombres) {
+            const temas = catalogo[niche] || [];
+            const tema = temas[random(0, temas.length - 1)];
+            const fuerza = randomFloat(1.06, 1.28);
+            trends.push({ id: crearId("trend"), nicho: niche, tema, multiplicador: Number(fuerza.toFixed(2)), intensidad: Math.round((fuerza-1)*100), activa:true, trimestre:this.time.trimestre, año:this.time.año });
+        }
+        const globales = ["colaboraciones", "polémicas", "retos virales", "contenido corto", "historias reales", "reacciones"];
+        const globalTema = globales[random(0, globales.length-1)];
+        trends.push({ id: crearId("trend"), nicho:"Todos", tema:globalTema, multiplicador:Number(randomFloat(1.03,1.14).toFixed(2)), intensidad:random(3,14), activa:true, trimestre:this.time.trimestre, año:this.time.año });
+        this.trends = trends;
+        this.agregarNotificacion({tipo:"tendencia",titulo:`📈 Tendencias de T${this.time.trimestre}`,descripcion:`Ahora está pegando fuerte: ${globalTema}. En tu nicho también hay una tendencia específica.`});
+        return trends;
+    },
+
+    calcularRankingMundial(limite=15) {
+        const p=this.player;
+        const año=Number(this.time.año)||2026;
+        const base=(this.creators||[]).filter(c=>c&&c.activo!==false&&(!Number.isInteger(c.debutYear)||c.debutYear<=año)).map(c=>({
+            id:c.id,nombre:c.nombre,nicho:c.nicho||"Variedad",pais:c.pais||"Argentina",seguidores:Number(c.seguidores)||0,popularidad:Number(c.popularidad)||0,esJugador:false
+        }));
+        base.push({id:"player",nombre:p.canal||"Tu canal",nicho:p.niche||"Gaming",pais:"Argentina",seguidores:Number(p.suscriptores)||0,popularidad:Number(p.fama)||0,esJugador:true});
+        base.sort((a,b)=>b.seguidores-a.seguidores);
+        const ranking=base.map((x,i)=>({...x,posicion:i+1}));
+        this.worldRanking=ranking.slice(0, Math.max(1,limite));
+        const jugador=ranking.find(x=>x.esJugador);
+        if(jugador){
+            const anterior=Number(p.mejorPosicionMundial)||99999;
+            if(jugador.posicion<anterior) p.mejorPosicionMundial=jugador.posicion;
+            p.rankingMundial=jugador.posicion;
+        }
+        return {top:this.worldRanking,jugador:jugador,total:ranking.length};
+    },
+
+    actualizarPulsoMundo() {
+        const ranking=this.calcularRankingMundial(12);
+        const nicho=(this.creators||[]).filter(c=>c.activo!==false&&c.nicho===this.player.niche).sort((a,b)=>Number(b.seguidores||0)-Number(a.seguidores||0)).slice(0,5);
+        this.worldMovers=nicho.map(c=>({id:c.id,nombre:c.nombre,seguidores:Number(c.seguidores)||0,cambio:Number(c.mundo?.nuevosSeguidores)||0,nicho:c.nicho})).sort((a,b)=>b.cambio-a.cambio).slice(0,5);
+        this.worldPulse={año:this.time.año,trimestre:this.time.trimestre,rankingJugador:ranking.jugador?.posicion||null,topNicho:nicho[0]?.nombre||null,fecha:Date.now()};
+        return this.worldPulse;
+    },
+
+    carreraHitos() {
+        const p=this.player; p.hitosCarrera ||= [];
+        const candidatos=[
+            ["10k","Llegaste a 10.000 subs",10000], ["100k","Llegaste a 100.000 subs",100000], ["1m","Llegaste al millón",1000000],
+            ["10m","Llegaste a 10 millones",10000000]
+        ];
+        const nuevos=[];
+        for(const [id,text,threshold] of candidatos){
+            if(Number(p.suscriptores)>=threshold&&!p.hitosCarrera.includes(id)){p.hitosCarrera.push(id);nuevos.push(text);}
+        }
+        if(Number(p.fama)>=55&&!p.hitosCarrera.includes("idolo")){p.hitosCarrera.push("idolo");nuevos.push("Te convertiste en Ídolo");}
+        if(Number(p.stats?.videosVirales)>=10&&!p.hitosCarrera.includes("10virales")){p.hitosCarrera.push("10virales");nuevos.push("Conseguiste 10 virales");}
+        nuevos.forEach(text=>this.agregarNotificacion({tipo:"hito",titulo:`🏆 Hito de carrera`,descripcion:text}));
+        return nuevos;
     },
 
     puedeSubirVideo() {
@@ -1649,6 +1739,9 @@ export const gameState = {
         const quarterKey = claveTrimestre(this.time);
         this.player.colabsPorTrimestre[quarterKey] = colabsRealizadasEsteTrimestre(this) + 1;
         this.player.relationships[oferta.creatorId] = Math.min(100, Number(this.player.relationships?.[oferta.creatorId] || 0) + 15);
+        this.player.historialRelaciones ||= {};
+        this.player.historialRelaciones[oferta.creatorId] ||= [];
+        this.player.historialRelaciones[oferta.creatorId].push({ año:Number(this.time.año), trimestre:Number(this.time.trimestre), tipo:"colaboracion", resultado:"realizada" });
         if (creador) creador.colaboraciones = (Number(creador.colaboraciones) || 0) + 1;
 
         this.lastCollab = { ...oferta, estado: "aceptada", vistas, subs, costoVuelo: costo, fecha: Date.now() };
@@ -1670,6 +1763,114 @@ export const gameState = {
         this.pendingCollabOffer = null;
         this.guardar();
         return true;
+    },
+
+    puedeCrearCanalSecundario() {
+        const p = this.player;
+        const cantidad = Array.isArray(p.canalesSecundarios) ? p.canalesSecundarios.length : 0;
+        if (cantidad >= 3) return { ok:false, motivo:"Máximo de 3 canales secundarios." };
+        const minSubs = cantidad === 0 ? 25000 : cantidad === 1 ? 150000 : 750000;
+        const costo = cantidad === 0 ? 750 : cantidad === 1 ? 3500 : 15000;
+        if (Number(p.suscriptores||0) < minSubs) return { ok:false, motivo:`Necesitás ${minSubs.toLocaleString("es-AR")} subs en tu canal principal.`, minSubs, costo };
+        if (Number(p.dinero||0) < costo) return { ok:false, motivo:`Necesitás $${costo.toLocaleString("es-AR")} para lanzarlo.`, minSubs, costo };
+        return { ok:true, minSubs, costo };
+    },
+
+    crearCanalSecundario({ nombre, niche } = {}) {
+        const check = this.puedeCrearCanalSecundario();
+        if (!check.ok) return check;
+        const clean = String(nombre||"").trim().slice(0,28);
+        const nicho = String(niche||"").trim();
+        if (!clean || !nicho || nicho === this.player.niche && clean.toLowerCase() === String(this.player.canal).toLowerCase()) return {ok:false,motivo:"Elegí otro nombre para el canal."};
+        const duplicado = (this.player.canalesSecundarios||[]).some(c=>String(c.nombre).toLowerCase()===clean.toLowerCase());
+        if (duplicado) return {ok:false,motivo:"Ya tenés un canal con ese nombre."};
+        this.player.dinero -= Number(check.costo||0);
+        const canal = {
+            id: crearId("channel"), nombre:clean, niche:nicho, creadoAño:Number(this.time.año), creadoTrimestre:Number(this.time.trimestre),
+            suscriptores: 50, vistasTotales:0, videosSubidos:0, virales:0, ingresosGenerados:0,
+            constancia: Math.max(20, Math.min(75, Math.round((Number(this.player.atributos?.constancia)||15)*0.70 + 15))),
+            activo:true, ultimoTrimestre:null
+        };
+        this.player.canalesSecundarios ||= [];
+        this.player.canalesSecundarios.push(canal);
+        this.agregarNotificacion({tipo:"canal",titulo:`📺 Lanzaste ${clean}`,descripcion:`Nuevo canal de ${nicho}. Va a crecer en paralelo según tu constancia y trayectoria.`});
+        this.guardar();
+        return {ok:true,canal};
+    },
+
+    simularCanalesSecundarios() {
+        const p=this.player;
+        const channels=(p.canalesSecundarios||[]).filter(c=>c.activo!==false);
+        if(!channels.length) return null;
+        const key=`${this.time.año}-T${this.time.trimestre}`;
+        const resultados=[];
+        for(const canal of channels){
+            if(canal.ultimoTrimestre?.key===key) { resultados.push(canal.ultimoTrimestre); continue; }
+            const mainSubs=Math.max(50,Number(p.suscriptores)||50);
+            const subs=Math.max(50,Number(canal.suscriptores)||50);
+            const experiencia=Math.min(2.2,1+Math.log10(Math.max(10,mainSubs))/12);
+            const constancia=Math.max(10,Math.min(100,Number(canal.constancia)||30));
+            const videos=Math.max(1,Math.round(2 + Math.random()*5 + constancia/22));
+            let views=0,newSubs=0,virales=0;
+            for(let i=0;i<videos;i++){
+                let v=Math.max(40,Math.round(subs*(0.22+Math.random()*0.72)*experiencia + Math.random()*500));
+                // Descubrimiento cruzado: tener un nombre conocido ayuda, pero no regala audiencia.
+                v += Math.round(Math.min(mainSubs*0.004, 25000) * Math.random());
+                const chanceViral=Math.min(0.035,0.0035 + constancia/9000 + Number(p.fama||0)/12000);
+                if(Math.random()<chanceViral){v=Math.round(v*(2+Math.random()*6));virales++;}
+                views+=v;
+                newSubs+=Math.max(0,Math.round(v*(0.008+Math.random()*0.018)));
+            }
+            canal.vistasTotales=Number(canal.vistasTotales||0)+views;
+            canal.suscriptores=Number(canal.suscriptores||0)+newSubs;
+            canal.videosSubidos=Number(canal.videosSubidos||0)+videos;
+            canal.virales=Number(canal.virales||0)+virales;
+            const monetizado=Number(canal.suscriptores)>=1000;
+            const ingresos=monetizado?Math.round(views/1000*(0.7+Math.random()*1.6)):0;
+            canal.ingresosGenerados=Number(canal.ingresosGenerados||0)+ingresos;
+            p.dinero=Number(p.dinero||0)+ingresos;
+            p.ingresosGenerados=Number(p.ingresosGenerados||0)+ingresos;
+            p.ingresosTrimestre=Number(p.ingresosTrimestre||0)+ingresos;
+            const result={key,nombre:canal.nombre,niche:canal.niche,videos,vistas:views,subs:newSubs,virales,ingresos,totalSubs:canal.suscriptores};
+            canal.ultimoTrimestre=result;
+            resultados.push(result);
+        }
+        return resultados;
+    },
+
+    puedeRetarVelada(creatorId) {
+        const p=this.player, c=(this.creators||[]).find(x=>x.id===creatorId);
+        if(!c || c.activo===false) return {ok:false,motivo:"Creador no disponible."};
+        if((c.pais||"Argentina")!=="Argentina") return {ok:false,motivo:"Por ahora solo podés retar a creadores de la escena argentina."};
+        if(Number(p.suscriptores||0)<250000 || Number(p.fama||0)<20) return {ok:false,motivo:"Necesitás 250.000 subs y 20 de fama para que el reto tenga repercusión."};
+        const rivalidad=Number(p.rivalidades?.[creatorId]||c.rivalidad||0);
+        if(rivalidad<35) return {ok:false,motivo:"La rivalidad todavía no es lo bastante fuerte (35+)."};
+        const ratio=Number(c.seguidores||1)/Math.max(1,Number(p.suscriptores||1));
+        if(ratio<0.35 || ratio>2.8) return {ok:false,motivo:"La diferencia de tamaño hace poco creíble la pelea."};
+        const v=p.velada||{};
+        if(v.offerStatus==="accepted" || v.acceptedYear===Number(this.time.año)) return {ok:false,motivo:"Ya tenés una pelea para este año."};
+        return {ok:true,rivalidad};
+    },
+
+    retarVelada(creatorId) {
+        const check=this.puedeRetarVelada(creatorId); if(!check.ok) return check;
+        const p=this.player,c=this.creators.find(x=>x.id===creatorId),year=Number(this.time.año);
+        const rel=Number(p.relationships?.[creatorId]||0);
+        const chance=Math.max(.35,Math.min(.88,.48+check.rivalidad/220+Number(p.fama||0)/500-rel/900));
+        const acepta=Math.random()<chance;
+        p.historialRelaciones ||= {};
+        p.historialRelaciones[creatorId] ||= [];
+        p.historialRelaciones[creatorId].push({año:year,trimestre:Number(this.time.trimestre),tipo:"reto_velada",aceptado:acepta});
+        if(acepta){
+            p.velada ||= {};
+            p.velada.offerYear=year; p.velada.offerStatus="offered"; p.velada.rival=creatorId; p.velada.offerRerolls=0;
+            p.velada.training=0; p.velada.trainingByQuarter={}; p.velada.completedQuarter={}; p.velada.fightCompletedYear=null;
+            this.agregarNotificacion({tipo:"velada",titulo:`🥊 ${c.nombre} aceptó tu reto`,descripcion:"La pelea quedó propuesta para La Velada. Entrá a Velada para aceptarla y empezar la preparación."});
+        } else {
+            p.rivalidades[creatorId]=Math.min(100,Number(p.rivalidades?.[creatorId]||0)+5);
+            this.agregarNotificacion({tipo:"velada",titulo:`🥊 ${c.nombre} rechazó la pelea`,descripcion:"El cruce sumó tensión. Puede volver a aparecer más adelante."});
+        }
+        this.guardar(); return {ok:true,acepta,creator:c};
     },
 
     comprarBoost(tipo) {
@@ -1985,6 +2186,9 @@ export const gameState = {
                 notifications: this.notifications,
                 creators: this.creators,
                 trends: this.trends,
+                worldRanking: this.worldRanking,
+                worldMovers: this.worldMovers,
+                worldPulse: this.worldPulse,
                 sponsors: this.sponsors,
                 campaigns: this.campaigns,
                 pendingCampaignOffer: this.pendingCampaignOffer,
@@ -2033,6 +2237,9 @@ export const gameState = {
             const idsGuardados = new Set(this.creators.map(c => c.id));
             catalogoActual.forEach(c => { if (!idsGuardados.has(c.id)) this.creators.push(c); });
             this.trends = Array.isArray(data.trends) ? data.trends : [];
+            this.worldRanking = Array.isArray(data.worldRanking) ? data.worldRanking : [];
+            this.worldMovers = Array.isArray(data.worldMovers) ? data.worldMovers : [];
+            this.worldPulse = data.worldPulse || null;
             this.sponsors = Array.isArray(data.sponsors) ? data.sponsors : [];
             this.campaigns = Array.isArray(data.campaigns) ? data.campaigns : [];
             this.pendingCampaignOffer = data.pendingCampaignOffer || null;
@@ -2102,6 +2309,7 @@ export const gameState = {
         this.generarCreadoresNuevos(nextYear);
         this.player.año = nextYear;
         this.player.trimestre = 1;
+        this.generarTendencias();
         this.player.edad = 18 + (nextYear - 2026);
         this.player.carreraAño = Math.max(1, nextYear - 2025);
         this.aplicarDecliveEdad();
@@ -2154,6 +2362,7 @@ export const gameState = {
         this.time.trimestre += 1;
         this.player.año = this.time.año;
         this.player.trimestre = this.time.trimestre;
+        this.generarTendencias();
         this.player.videoSubidoEsteTrimestre = false;
         this.player.ingresosTrimestre = 0;
         this.player.mencionesSponsorTrimestre = 0;
@@ -2423,6 +2632,9 @@ export const gameState = {
         this.inventory = [];
         this.notifications = [];
         this.trends = [];
+        this.worldRanking = [];
+        this.worldMovers = [];
+        this.worldPulse = null;
         this.sponsors = [];
         this.worldNews = [];
         this.worldYearNews = [];
@@ -2518,6 +2730,9 @@ export function normalizarGameState() {
 
     if (!p.relationships) p.relationships = {};
     if (!p.rivalidades || typeof p.rivalidades !== "object") p.rivalidades = {};
+    if (!p.historialRelaciones || typeof p.historialRelaciones !== "object") p.historialRelaciones = {};
+    if (!Array.isArray(p.canalesSecundarios)) p.canalesSecundarios = [];
+    if (!Array.isArray(p.canalHistorial)) p.canalHistorial = [];
     if (!Array.isArray(p.historialAños)) p.historialAños = [];
     if (!("pretemporada" in p)) p.pretemporada = null;
     if (!p.velada || typeof p.velada !== "object") p.velada = { tier:0, training:0, rival:null, eligible:false, wins:0, losses:0, offerYear:null, offerStatus:"none", offerRerolls:0, acceptedYear:null, trainingByQuarter:{}, completedQuarter:{}, fightCompletedYear:null };
@@ -2550,6 +2765,9 @@ export function normalizarGameState() {
     if (!Array.isArray(gameState.notifications)) gameState.notifications = [];
     if (!Array.isArray(gameState.creators)) gameState.creators = crearCreadores();
     if (!Array.isArray(gameState.trends)) gameState.trends = [];
+    if (!Array.isArray(gameState.worldRanking)) gameState.worldRanking = [];
+    if (!Array.isArray(gameState.worldMovers)) gameState.worldMovers = [];
+    if (!gameState.worldPulse) gameState.worldPulse = null;
     if (!Array.isArray(gameState.sponsors)) gameState.sponsors = [];
     if (!Array.isArray(gameState.campaigns)) gameState.campaigns = [];
     if (!("pendingCampaignOffer" in gameState)) gameState.pendingCampaignOffer = null;

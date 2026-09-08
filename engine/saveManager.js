@@ -22,6 +22,9 @@ const saveManager = {
                 notifications: gameState.notifications,
                 creators: gameState.creators,
                 trends: gameState.trends,
+                worldRanking: gameState.worldRanking,
+                worldMovers: gameState.worldMovers,
+                worldPulse: gameState.worldPulse,
                 sponsors: gameState.sponsors,
                 campaigns: gameState.campaigns,
                 pendingCampaignOffer: gameState.pendingCampaignOffer,
@@ -109,6 +112,10 @@ const saveManager = {
             } else {
                 gameState.trends = [];
             }
+
+            gameState.worldRanking = Array.isArray(parsedData.worldRanking) ? parsedData.worldRanking : [];
+            gameState.worldMovers = Array.isArray(parsedData.worldMovers) ? parsedData.worldMovers : [];
+            gameState.worldPulse = parsedData.worldPulse || null;
 
             if (Array.isArray(parsedData.sponsors)) {
                 gameState.sponsors = parsedData.sponsors;

@@ -51,6 +51,8 @@ export function renderHeaderHud() {
             <nav class="hud-menu" aria-label="Menú de carrera">
                 <a href="#store" class="hud-menu-btn">${icon("store",16)} <span>Tienda</span></a>
                 <a href="#collabs" class="hud-menu-btn">${icon("group",16)} <span>Colabs</span></a>
+                <a href="#channels" class="hud-menu-btn">📺 <span>Canales</span></a>
+                <a href="#world" class="hud-menu-btn">🌎 <span>Mundo</span></a>
                 <a href="#sponsors" class="hud-menu-btn">${icon("briefcase",16)} <span>Sponsors</span></a>
                 <a href="#awards" class="hud-menu-btn ${awardAccess ? "" : "locked"}">${icon("trophy",16)} <span>Premios</span>${awardAccess ? "" : " 🔒"}</a>
                 <a href="#palmares" class="hud-menu-btn">${icon("trophy",16)} <span>Palmarés</span></a>

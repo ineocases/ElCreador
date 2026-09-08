@@ -1014,8 +1014,48 @@ const streamersExtra = [
  C("unbox-therapy", "Unbox Therapy", "Tecnología", 24000000, 96, 0.012, null, "Canadá", "YouTube"),
 ];
 
-streamersExtra.forEach(c => { c.esFicticio=false; c.esCoscuArmyEligible=c.pais==="Argentina"; });
+// Expansión curada: se agregan perfiles de a poco y con fuente/escena clara,
+// en vez de inflar la base con nombres dudosos. Los números son de simulación.
+const creatorsCurados2026 = [
+ C("benito_sdr", "Benito SDR", "Fútbol", 180000, 78, 0.035, null, "Argentina", "Kick/YouTube"),
+ C("giuly_cobian", "Giuly Cobian", "Tecnología", 284000, 72, 0.03, null, "Argentina", "YouTube")
+];
+
+function limpiarTextoLegacy(value) {
+  return String(value || "").replace(/\\+u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+const COUNTRY_ALIASES = { Spain:"España", Mexico:"México", Peru:"Perú", "Espa\u00f1a":"España" };
+const NICHE_ALIASES = { "Tecnolog\u00eda":"Tecnología", "F\u00fatbol":"Fútbol", "Educaci\u00f3n":"Educación" };
+function normalizarCreator(c) {
+  c.nombre = limpiarTextoLegacy(c.nombre);
+  c.canal = limpiarTextoLegacy(c.canal);
+  c.nicho = NICHE_ALIASES[limpiarTextoLegacy(c.nicho)] || limpiarTextoLegacy(c.nicho);
+  c.pais = COUNTRY_ALIASES[limpiarTextoLegacy(c.pais)] || limpiarTextoLegacy(c.pais);
+  c.plataforma = limpiarTextoLegacy(c.plataforma);
+  return c;
+}
+
+streamersExtra.forEach(c => { c.esFicticio=false; });
+creatorsCurados2026.forEach(c => { c.esFicticio=false; });
 const npcIds = new Set(["npc_001", "npc_002", "npc_003", "npc_004", "npc_005", "npc_006", "npc_007", "npc_008", "npc_009", "npc_010", "npc_011", "npc_012", "npc_013", "npc_014", "npc_015", "npc_016", "npc_017", "npc_018", "npc_019", "npc_020", "npc_021", "npc_022", "npc_023", "npc_024", "npc_025", "npc_026", "npc_027", "npc_028", "npc_029", "npc_030"]);
-creatorsIniciales.forEach(c => { c.esFicticio=npcIds.has(c.id); c.esCoscuArmyEligible=c.pais==="Argentina" && !c.esFicticio; });
-const creators = [...creatorsIniciales, ...streamersExtra];
-export { creatorsIniciales, streamersExtra, creators };
+creatorsIniciales.forEach(c => { c.esFicticio=npcIds.has(c.id); });
+
+// Alias conocidos que representan a la misma persona/canal. Si aparece el alias
+// secundario, se conserva el perfil canónico y se evita duplicar al creador.
+const creatorAliases = new Map([["marques-brownlee", "mkbhd"]]);
+const seenIds = new Set();
+const seenNames = new Set();
+const creators = [...creatorsIniciales, ...streamersExtra, ...creatorsCurados2026]
+  .map(normalizarCreator)
+  .filter(c => {
+    const canonical = creatorAliases.get(c.id) || c.id;
+    const nameKey = c.nombre.toLocaleLowerCase("es-AR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "");
+    if (seenIds.has(canonical) || seenNames.has(nameKey)) return false;
+    seenIds.add(canonical);
+    seenNames.add(nameKey);
+    c.id = canonical;
+    c.esCoscuArmyEligible = c.pais === "Argentina" && !c.esFicticio;
+    return true;
+  });
+
+export { creatorsIniciales, streamersExtra, creatorsCurados2026, creators };

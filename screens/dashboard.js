@@ -88,6 +88,8 @@ function resultCard(res) {
             <div><small>VIRALES</small><b>${nf(res.virales)}</b></div>
         </div>
         <div class="feed-featured"><span>${icon("videocam",15)} VIDEO DESTACADO</span><b>${res.manualVideo?.titulo || "Tu video"}</b><small>👁️ ${nf(res.manualVideo?.vistas)} · 👥 +${nf(res.manualVideo?.suscriptores)}${miniLabel}</small></div>
+        <details class="career-more"><summary>Ver publicaciones del trimestre</summary><div class="career-more-grid">${(res.publicaciones||[]).map((pub,i)=>`<div class="panel"><small>${pub.tipo || `Publicación ${i+1}`}</small><b>${pub.titulo || `${gameState.player?.niche || "Contenido"} · publicación ${i+1}`}</b><span>👁️ ${nf(pub.vistas)} · 👥 +${nf(pub.suscriptores)}</span></div>`).join("")}</div></details>
+        ${(res.canalesSecundarios||[]).length?`<div class="feed-factor">📺 Canales secundarios: ${(res.canalesSecundarios||[]).map(x=>`${x.nombre} +${nf(x.subs)} subs`).join(" · ")}</div>`:""}
         <div class="feed-factor">${icon("bolt",14)} Descubrimiento x${Number(res.manualVideo?.factorDescubrimiento || 1).toFixed(1)}</div>
     </section>`;
 }
@@ -158,6 +160,8 @@ export function renderDashboard(el) {
         <details class="career-more"><summary>Ver más sobre tu carrera</summary><div class="career-more-grid">
             <a href="#store" class="btn ghost">${icon("store",15)} Tienda</a>
             <a href="#collabs" class="btn ghost">${icon("group",15)} Colabs</a>
+            <a href="#channels" class="btn ghost">📺 Canales</a>
+            <a href="#world" class="btn ghost">🌎 Mundo</a>
             <a href="#sponsors" class="btn ghost">${icon("briefcase",15)} Sponsors</a>
             <a href="#awards" class="btn ghost">${icon("trophy",15)} Coscu Army Awards</a>
             <a href="#palmares" class="btn ghost">${icon("trophy",15)} Palmarés</a>

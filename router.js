@@ -23,6 +23,8 @@ const routeLoaders = {
     "#awards": () => import("./screens/awards.js"),
     "#palmares": () => import("./screens/palmares.js"),
     "#collabs": () => import("./screens/collabs.js"),
+    "#channels": () => import("./screens/channels.js"),
+    "#world": () => import("./screens/world.js"),
     "#sponsors": () => import("./screens/sponsors.js"),
     "#admin": () => import("./screens/admin/AdminDashboard.js")
 };
@@ -42,6 +44,8 @@ const routeElements = {
     "#awards": "awardsScreen",
     "#palmares": "palmaresScreen",
     "#collabs": "collabsScreen",
+    "#channels": "channelsScreen",
+    "#world": "worldScreen",
     "#sponsors": "sponsorsScreen",
     "#admin": "adminContainer"
 };
