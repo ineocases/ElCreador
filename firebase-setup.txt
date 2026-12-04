@@ -1,0 +1,14 @@
+CONFIGURACIÓN RÁPIDA
+
+1) Firebase Console > proyecto gestion-366bf
+2) Firestore Database > Create database
+3) Rules > usar firestore.rules de este paquete para la prueba sin login
+4) Servir la carpeta con cualquier hosting estático.
+
+Si abrís index.html directamente con doble click y el navegador bloquea módulos,
+usá un servidor local. Ejemplos:
+- VS Code + Live Server
+- `python -m http.server 5500`
+- Vercel / Netlify
+
+La app no depende de un backend propio.

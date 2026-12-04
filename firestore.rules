@@ -1,0 +1,13 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Esta aplicación fue planteada sin login para uso personal.
+    // IMPORTANTE: estas reglas permiten acceso desde el navegador.
+    // Si el proyecto va a ser público, agregá Firebase Authentication
+    // y restringí las reglas antes de compartirlo.
+    match /{document=**} {
+      allow read, write: if true;
+    }
+  }
+}

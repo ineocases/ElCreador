@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Presupuesto</title>
+  <style>
+    :root { color-scheme: light; --line: #e6e8ee; --muted: #6b7080; --ink: #14151a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; background: #f4f5f8; color: var(--ink); }
+    main { max-width: 640px; margin: 24px auto; padding: 0 14px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+    h1 { margin: 0; font-size: 24px; }
+    .muted { color: var(--muted); font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    th, td { padding: 10px 6px; border-bottom: 1px solid var(--line); text-align: left; font-size: 14.5px; }
+    th:nth-child(n+2), td:nth-child(n+2) { text-align: right; }
+    .row { display: flex; justify-content: space-between; padding: 8px 6px; font-size: 14.5px; }
+    .total { font-size: 22px; font-weight: 800; border-top: 2px solid var(--ink); margin-top: 6px; padding-top: 12px; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: #fff4d6; color: #9a6700; }
+    .badge.bad { background: #fde8e8; color: #b42318; } .badge.ok { background: #e3f6e8; color: #1a7a3b; }
+    button { margin-top: 18px; padding: 12px 18px; border: 0; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; }
+    @media print { body { background: #fff; } button { display: none; } .card { border: 0; padding: 0; } }
+  </style>
+</head>
+<body>
+<main><div class="card" id="box"><div class="muted">Cargando presupuesto…</div></div></main>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
+  import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
+  const app = initializeApp({ apiKey: "AIzaSyBE1fkzet-PCIc0njsT7fDFwtrCRV9bPvA", authDomain: "gestion-366bf.firebaseapp.com", projectId: "gestion-366bf", storageBucket: "gestion-366bf.firebasestorage.app", messagingSenderId: "586049690063", appId: "1:586049690063:web:4eaa434f7ef64b03059aba" });
+  const db = getFirestore(app), box = document.getElementById("box");
+  const esc = (v = "") => String(v).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[m]));
+  const money = (n) => new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }).format(Number(n) || 0);
+  const day = (iso) => String(iso || "").slice(0, 10).split("-").reverse().join("/");
+  const today = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+  (async () => {
+    const id = new URLSearchParams(location.search).get("id");
+    if (!id) { box.innerHTML = "<h1>Presupuesto</h1><p class='muted'>El link no es válido.</p>"; return; }
+    try {
+      const [qs, bs] = await Promise.all([getDoc(doc(db, "presupuestos", id)), getDoc(doc(db, "configuracion", "general"))]);
+      if (!qs.exists()) { box.innerHTML = "<h1>Presupuesto</h1><p class='muted'>No encontramos este presupuesto. Puede que haya sido eliminado.</p>"; return; }
+      const q = qs.data(), biz = bs.exists() ? (bs.data().name || "") : "", expired = q.status === "pendiente" && q.validUntil && q.validUntil < today();
+      document.title = `Presupuesto #${String(q.number).padStart(4, "0")}${biz ? " · " + biz : ""}`;
+      const badge = q.status === "aceptado" ? '<span class="badge ok">Aceptado</span>' : q.status === "rechazado" ? '<span class="badge bad">No vigente</span>' : expired ? '<span class="badge bad">Vencido</span>' : '<span class="badge">Vigente</span>';
+      box.innerHTML = `<h1>${esc(biz || "Presupuesto")}</h1><div class="muted">Presupuesto #${String(q.number).padStart(4, "0")} · ${day(q.date)} · válido hasta el ${day(q.validUntil)} ${badge}</div>${q.clientName ? `<p>Para: <strong>${esc(q.clientName)}</strong></p>` : ""}
+        <table><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead><tbody>${(q.items || []).map(i => `<tr><td>${esc(i.productName)}${i.variantName ? " — " + esc(i.variantName) : ""}</td><td>${i.qty}</td><td>${money(i.price)}</td><td>${money(i.qty * i.price)}</td></tr>`).join("")}</tbody></table>
+        ${q.discount > 0 ? `<div class="row"><span>Descuento</span><span>−${money(q.discount)}</span></div>` : ""}${q.shippingCharged > 0 ? `<div class="row"><span>Envío</span><span>${money(q.shippingCharged)}</span></div>` : ""}
+        <div class="row total"><span>Total</span><span>${money(q.total)}</span></div>${q.notes ? `<p class="muted">${esc(q.notes)}</p>` : ""}
+        <button onclick="window.print()">Descargar / imprimir PDF</button>`;
+    } catch (e) { console.error(e); box.innerHTML = "<h1>Presupuesto</h1><p class='muted'>No se pudo cargar. Revisá tu conexión e intentá de nuevo.</p>"; }
+  })();
+</script>
+</body>
+</html>
